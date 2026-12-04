@@ -2,9 +2,15 @@
 
 Sticky notes with reminders that stay on your Windows desktop.
 
-## Run
+## Install
 
-Double-click `StickyReminder.exe`.
+Download `StickyReminderSetup.exe` from [Releases](https://github.com/qkrs/sticky-reminder/releases/latest) and run it (building locally puts it in `dist\`). It installs for your account only (no administrator rights), adds Start menu and desktop shortcuts and can start the app with Windows.
+
+Uninstall from **Settings > Apps > Installed apps**. Your notes are kept unless you choose to delete them.
+
+The installer is not code-signed, so Windows SmartScreen may warn about it on other PCs: choose **More info > Run anyway**.
+
+To run without installing, double-click `StickyReminder.exe`.
 
 ## Features
 
@@ -29,6 +35,9 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File test\smoke.ps1
+powershell -ExecutionPolicy Bypass -File test\installer.ps1
 ```
+
+The installer test works in a sandbox and does not install the app.
 
 The test opens note windows briefly and uses a temporary data folder. It writes `test\screenshot.png`, which captures the screen area around the notes.

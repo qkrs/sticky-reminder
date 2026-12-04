@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -21,6 +22,11 @@ using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
+
+[assembly: AssemblyTitle("Sticky Reminder")]
+[assembly: AssemblyProduct("Sticky Reminder")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 namespace StickyReminder
 {
@@ -545,8 +551,11 @@ namespace StickyReminder
         NoteWindow removing;
         public bool Muted { get; private set; }
 
-        App(Store store, EventWaitHandle showSignal)
+        readonly EventWaitHandle quitSignal;
+
+        App(Store store, EventWaitHandle showSignal, EventWaitHandle quitSignal)
         {
+            this.quitSignal = quitSignal;
             this.store = store;
             this.showSignal = showSignal;
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -591,11 +600,14 @@ namespace StickyReminder
             // A second launch just brings the notes forward.
             ThreadPool.RegisterWaitForSingleObject(showSignal,
                 delegate { Dispatcher.BeginInvoke(new Action(ShowAll)); }, null, -1, false);
+            // The installer uses this to close the app cleanly before updating or removing it.
+            ThreadPool.RegisterWaitForSingleObject(quitSignal,
+                delegate { Dispatcher.BeginInvoke(new Action(Exit_)); }, null, -1, true);
         }
 
         void CreateTray()
         {
-            tray = new Forms.NotifyIcon { Icon = DrawIcon(), Text = "Sticky Reminder", Visible = true };
+            tray = new Forms.NotifyIcon { Icon = Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location), Text = "Sticky Reminder", Visible = true };
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add("New note", null, delegate { NewNote(null); });
             menu.Items.Add("Show all notes", null, delegate { ShowAll(); });
@@ -614,22 +626,6 @@ namespace StickyReminder
             tray.BalloonTipClicked += delegate { ShowAll(); };
         }
 
-        static Drawing.Icon DrawIcon()
-        {
-            using (var bmp = new Drawing.Bitmap(32, 32))
-            using (var g = Drawing.Graphics.FromImage(bmp))
-            using (var fill = new Drawing.SolidBrush(Drawing.Color.FromArgb(255, 221, 64)))
-            using (var pen = new Drawing.Pen(Drawing.Color.FromArgb(90, 70, 0), 2))
-            {
-                g.FillRectangle(fill, 3, 3, 26, 26);
-                g.DrawRectangle(pen, 3, 3, 26, 26);
-                g.DrawLine(pen, 8, 11, 24, 11);
-                g.DrawLine(pen, 8, 17, 24, 17);
-                g.DrawLine(pen, 8, 23, 18, 23);
-                return Drawing.Icon.FromHandle(bmp.GetHicon());
-            }
-        }
-
         bool StartsWithWindows
         {
             get
@@ -641,7 +637,7 @@ namespace StickyReminder
             {
                 using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey))
                 {
-                    if (value) key.SetValue(RunName, "\"" + System.Reflection.Assembly.GetExecutingAssembly().Location + "\"");
+                    if (value) key.SetValue(RunName, "\"" + Assembly.GetExecutingAssembly().Location + "\"");
                     else key.DeleteValue(RunName, false);
                 }
             }
@@ -753,10 +749,11 @@ namespace StickyReminder
             bool isNew;
             using (var mutex = new Mutex(true, "Local\\StickyReminder" + suffix, out isNew))
             using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\StickyReminderShow" + suffix))
+            using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\StickyReminderQuit" + suffix))
             {
                 if (!isNew) { signal.Set(); return; }
                 Forms.Application.EnableVisualStyles();
-                new App(new Store(dir), signal).Run();
+                new App(new Store(dir), signal, quit).Run();
             }
         }
     }
